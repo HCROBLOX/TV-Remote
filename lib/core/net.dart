@@ -10,9 +10,9 @@ Future<String> httpRequest(
   String? body,
   Duration timeout = const Duration(seconds: 5),
 }) async {
-  final client = HttpClient()
-    ..badCertificateCallback = (_, __, ___) => true
-    ..connectionTimeout = timeout;
+  final client = HttpClient();
+  client.badCertificateCallback = (cert, host, port) => true;
+  client.connectionTimeout = timeout;
   try {
     final uri = Uri.parse(url);
     final req = await client.openUrl(method, uri);
