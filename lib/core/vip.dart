@@ -66,9 +66,6 @@ class Vip extends ChangeNotifier {
   static String makeCode(VipPlan plan, String id) =>
       '${plan.letter}-$id-${_signature(plan.letter, id)}';
 
-  static String makeCode(VipPlan plan, String id) =>
-      '${plan.letter}-$id-${_signature(plan.letter, id)}';
-
   Future<String?> activate(String raw) async {
     final code = raw.trim().toUpperCase().replaceAll(' ', '');
     final match = RegExp(r'^([WMYL])-([A-Z0-9]{6})-([A-F0-9]{6})$').firstMatch(code);

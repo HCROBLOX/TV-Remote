@@ -801,6 +801,6 @@ class AndroidTvController extends TvController {
     final link = _links[appId];
     if (remote == null) throw StateError('Mất kết nối, hãy bấm nút kết nối lại.');
     if (link == null) throw ArgumentError.value(appId, 'appId', 'Unsupported app');
-    await remote.openLink(link);
+    remote.openLink(link);
   }
 }
