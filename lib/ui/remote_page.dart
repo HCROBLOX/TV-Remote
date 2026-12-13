@@ -5,9 +5,12 @@ import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
 import '../core/button_feedback.dart';
 import '../core/controllers.dart';
+import '../core/apps.dart';
 import '../core/models.dart';
 import '../core/net.dart';
 import '../core/store.dart';
+import '../core/wol.dart';
+import 'festive.dart';
 import 'key_button.dart';
 import 'theme.dart';
 
@@ -20,12 +23,13 @@ class RemotePage extends StatefulWidget {
   State<RemotePage> createState() => _RemotePageState();
 }
 
-class _RemotePageState extends State<RemotePage> {
+class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   late final TvController _c = TvController.create(widget.device, Store.i.save);
   _Status _status = _Status.connecting;
   String _msg = '';
   int _tab = 0;
   Offset _touchStart = Offset.zero;
+  bool _pairing = false;
 
   bool get _compact => MediaQuery.sizeOf(context).height < 760;
   double get _keySize => _compact ? 46 : 52;
@@ -34,13 +38,22 @@ class _RemotePageState extends State<RemotePage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _connect();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _c.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted && !_pairing) {
+      _connect(silent: true);
+    }
   }
 
   void _fail(Object e) {
@@ -50,13 +63,16 @@ class _RemotePageState extends State<RemotePage> {
     });
   }
 
-  Future<void> _connect() async {
-    setState(() {
-      _status = _Status.connecting;
-      _msg = '';
-    });
+  Future<void> _connect({bool silent = false}) async {
+    if (!mounted) return;
+    if (!silent || _status != _Status.ok) {
+      setState(() {
+        _status = _Status.connecting;
+        _msg = '';
+      });
+    }
     try {
-      await _c.connect();
+      await _c.reconnect();
       if (mounted) setState(() => _status = _Status.ok);
     } on PairingRequired {
       await _pair();
@@ -66,20 +82,30 @@ class _RemotePageState extends State<RemotePage> {
   }
 
   Future<void> _pair() async {
+    if (_pairing) return;
+    _pairing = true;
     try {
       await _c.startPairing();
     } catch (e) {
-      return _fail(e);
+      _fail(e);
+      _pairing = false;
+      return;
     }
-    if (!mounted) return;
-    final code = await _askCode();
-    if (code == null || code.isEmpty) return _fail('Chưa ghép nối với TV.');
     try {
+      if (!mounted) return;
+      final code = await _askCode();
+      if (code == null || code.isEmpty) {
+        _fail('Chưa ghép nối với TV.');
+        return;
+      }
       await _c.finishPairing(code);
-      await _connect();
     } catch (e) {
       _fail('Ghép nối thất bại (mã không đúng hoặc đã hết hạn). Bấm kết nối lại để thử lần nữa.');
+      return;
+    } finally {
+      _pairing = false;
     }
+    await _connect();
   }
 
   Future<String?> _askCode() {
@@ -112,7 +138,7 @@ class _RemotePageState extends State<RemotePage> {
           ),
         ],
       ),
-    );
+    ).whenComplete(ctl.dispose);
   }
 
   void _feedback() => unawaited(_playFeedback());
@@ -126,11 +152,221 @@ class _RemotePageState extends State<RemotePage> {
 
   Future<void> _send(RemoteKey k) async {
     try {
-      await _c.send(k);
+      await _c.sendSafe(k);
+    } on PairingRequired {
+      await _pair();
     } catch (e) {
       _fail(e);
     }
   }
+
+  void _snack(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _guard(Future<void> Function() action) async {
+    try {
+      await action();
+    } catch (error) {
+      _snack(friendlyError(error));
+    }
+  }
+
+  Future<String?> _askMac({String? initial}) {
+    final controller = TextEditingController(text: initial ?? '');
+    String? error;
+    return showDialog<String>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('Địa chỉ MAC của TV'),
+          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text(
+              'Wake-on-LAN cần MAC của TV và chế độ bật TV qua mạng được hỗ trợ. '
+              'Tìm MAC trong Cài đặt mạng trên TV.',
+              style: TextStyle(fontSize: 13, height: 1.4),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: controller,
+              autofocus: true,
+              textCapitalization: TextCapitalization.characters,
+              decoration: InputDecoration(hintText: 'AA:BB:CC:DD:EE:FF', errorText: error),
+            ),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Huỷ')),
+            FilledButton(
+              onPressed: () {
+                final text = controller.text.trim();
+                if (text.isNotEmpty && Wol.normalize(text) == null) {
+                  setDialogState(() => error = 'Nhập đủ 12 ký tự hex, ví dụ AA:BB:CC:DD:EE:FF.');
+                  return;
+                }
+                Navigator.pop(dialogContext, text.isEmpty ? '' : Wol.format(text));
+              },
+              child: const Text('Lưu'),
+            ),
+          ],
+        ),
+      ),
+    ).whenComplete(controller.dispose);
+  }
+
+  Future<void> _editMac() async {
+    final mac = await _askMac(initial: widget.device.extra['mac']);
+    if (mac == null) return;
+    if (mac.isEmpty) {
+      widget.device.extra.remove('mac');
+    } else {
+      widget.device.extra['mac'] = mac;
+    }
+    await Store.i.save();
+    _snack(mac.isEmpty ? 'Đã xoá địa chỉ MAC.' : 'Đã lưu địa chỉ MAC.');
+  }
+
+  Future<void> _wake() async {
+    try {
+      var sent = await _c.wake();
+      if (!sent) {
+        final mac = await _askMac();
+        if (mac == null || mac.isEmpty) return;
+        widget.device.extra['mac'] = mac;
+        await Store.i.save();
+        sent = await _c.wake();
+      }
+      if (sent) {
+        _snack('Đã gửi tín hiệu Wake-on-LAN. TV và mạng cần hỗ trợ bật từ chế độ chờ.');
+      } else {
+        _snack('Không gửi được tín hiệu. Kiểm tra địa chỉ MAC của TV.');
+      }
+    } catch (error) {
+      _snack(friendlyError(error));
+    }
+  }
+
+  void _keyboardSheet() {
+    if (!_c.supportsText) {
+      _snack('Hãng TV này chưa hỗ trợ gõ chữ từ điện thoại.');
+      return;
+    }
+    final controller = TextEditingController();
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) => Padding(
+        padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + MediaQuery.of(sheetContext).viewInsets.bottom),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Gõ chữ lên TV', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 6),
+          const Text(
+            'Chọn ô nhập chữ trên TV trước (ví dụ ô tìm kiếm), rồi nhập nội dung và bấm Gửi.',
+            style: TextStyle(color: AppColors.muted, fontSize: 13, height: 1.4),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: controller,
+            autofocus: true,
+            textInputAction: TextInputAction.send,
+            decoration: const InputDecoration(hintText: 'Nhập nội dung…'),
+            onSubmitted: (_) => _sendTypedText(controller),
+          ),
+          const SizedBox(height: 12),
+          Row(children: [
+            if (_c.supportsBackspace)
+              OutlinedButton.icon(
+                onPressed: () => _guard(_c.sendBackspace),
+                icon: const Icon(Icons.backspace_outlined, size: 16),
+                label: const Text('Xoá lùi'),
+              ),
+            const SizedBox(width: 8),
+            OutlinedButton.icon(
+              onPressed: () => _guard(_c.sendEnter),
+              icon: const Icon(Icons.keyboard_return, size: 16),
+              label: const Text('Enter'),
+            ),
+            const Spacer(),
+            FilledButton.icon(
+              onPressed: () => _sendTypedText(controller),
+              icon: const Icon(Icons.send, size: 16),
+              label: const Text('Gửi'),
+            ),
+          ]),
+        ]),
+      ),
+    ).whenComplete(controller.dispose);
+  }
+
+  Future<void> _sendTypedText(TextEditingController controller) async {
+    final text = controller.text;
+    if (text.isEmpty) return;
+    await _guard(() => _c.sendText(text));
+    controller.clear();
+  }
+
+  Future<void> _launchApp(TvApp app) async {
+    _feedback();
+    await _guard(() => _c.withRetry(() => _c.launchApp(app.id)));
+  }
+
+  Widget _appsTab() {
+    final apps = kApps.where((app) => _c.supportedApps.contains(app.id)).toList();
+    if (apps.isEmpty) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(32),
+          child: Text(
+            'Hãng TV này chưa hỗ trợ mở ứng dụng nhanh.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: AppColors.muted, height: 1.5),
+          ),
+        ),
+      );
+    }
+    return GridView.count(
+      crossAxisCount: 2,
+      padding: const EdgeInsets.all(16),
+      mainAxisSpacing: 14,
+      crossAxisSpacing: 14,
+      childAspectRatio: 1.5,
+      children: [for (final app in apps) _appTile(app)],
+    );
+  }
+
+  Widget _appTile(TvApp app) => Material(
+        color: app.color,
+        borderRadius: BorderRadius.circular(22),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(22),
+          onTap: () => _launchApp(app),
+          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+            FaIcon(app.icon, size: 30, color: Colors.white),
+            const SizedBox(height: 10),
+            Text(app.name, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+          ]),
+        ),
+      );
+
+  Widget _actionChip(IconData icon, String label, VoidCallback onTap) => GestureDetector(
+        onTap: () {
+          _feedback();
+          onTap();
+        },
+        child: Container(
+          width: 104,
+          height: 44,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(color: AppColors.surface2, borderRadius: BorderRadius.circular(17)),
+          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Icon(icon, size: 16),
+            const SizedBox(width: 8),
+            Text(label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+          ]),
+        ),
+      );
 
   // ───────────── helpers dựng nút ─────────────
   Widget _k(RemoteKey k, {FaIconData? icon, String? label, double? size, double iconSize = 18, bool repeat = false, Color? color}) =>
@@ -247,6 +483,7 @@ class _RemotePageState extends State<RemotePage> {
           _chip(RemoteKey.guide, FontAwesomeIcons.tableList, 'Hướng dẫn'),
           _chip(RemoteKey.subtitles, FontAwesomeIcons.closedCaptioning, 'Phụ đề'),
           _chip(RemoteKey.info, FontAwesomeIcons.circleInfo, 'Thông tin'),
+          _actionChip(Icons.keyboard_outlined, 'Bàn phím', _keyboardSheet),
         ]),
       ]);
 
@@ -389,11 +626,24 @@ class _RemotePageState extends State<RemotePage> {
                 style: const TextStyle(fontSize: 12, color: AppColors.muted)),
           ]),
         ]),
+        bottom: resolveTheme().christmas
+            ? const PreferredSize(preferredSize: Size.fromHeight(22), child: ChristmasLights())
+            : null,
         actions: [
           IconButton(
             tooltip: 'Kết nối lại',
             onPressed: _connect,
             icon: const FaIcon(FontAwesomeIcons.arrowsRotate, size: 18),
+          ),
+          PopupMenuButton<String>(
+            onSelected: (value) {
+              if (value == 'wake') _wake();
+              if (value == 'mac') _editMac();
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'wake', child: Text('Bật TV (Wake-on-LAN)')),
+              PopupMenuItem(value: 'mac', child: Text('Địa chỉ MAC của TV')),
+            ],
           ),
         ],
       ),
@@ -418,6 +668,7 @@ class _RemotePageState extends State<RemotePage> {
                       child: _numpad(),
                     ),
                     _touchpad(),
+                    _appsTab(),
                   ],
                 ),
               ),
@@ -433,6 +684,7 @@ class _RemotePageState extends State<RemotePage> {
           NavigationDestination(icon: Icon(Icons.gamepad_outlined), label: 'Phím bấm'),
           NavigationDestination(icon: Icon(Icons.dialpad), label: 'Bàn phím số'),
           NavigationDestination(icon: Icon(Icons.swipe), label: 'Cảm ứng'),
+          NavigationDestination(icon: Icon(Icons.apps), label: 'Ứng dụng'),
         ],
       ),
     );

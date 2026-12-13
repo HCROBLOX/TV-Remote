@@ -25,19 +25,24 @@ class AppSettings extends ChangeNotifier {
       id: 'click',
       title: 'Click gốc',
       description: 'Âm thanh từ tệp click.wav của bạn',
-      assetPath: 'sounds/click.wav',
+      assetPath: 'assets/sounds/click.wav',
     ),
     ClickSoundOption(
       id: 'tap_tap',
       title: 'Tách tách',
       description: 'Hai tiếng click ngắn liên tiếp',
-      assetPath: 'sounds/tap_tap.wav',
+      assetPath: 'assets/sounds/tap_tap.wav',
     ),
   ];
 
   late SharedPreferences _preferences;
   bool hapticsEnabled = true;
   bool soundsEnabled = true;
+  bool snowEnabled = true;
+  bool autoChristmas = true;
+  bool amoled = false;
+  String themeId = 'default';
+  int customColor = 0xFFB36BFF;
   String clickSoundId = 'click';
   double clickSoundVolume = 0.8;
 
@@ -45,6 +50,11 @@ class AppSettings extends ChangeNotifier {
     _preferences = await SharedPreferences.getInstance();
     hapticsEnabled = _preferences.getBool('settings_haptics') ?? true;
     soundsEnabled = _preferences.getBool('settings_sounds') ?? true;
+    snowEnabled = _preferences.getBool('settings_snow') ?? true;
+    autoChristmas = _preferences.getBool('settings_auto_christmas') ?? true;
+    amoled = _preferences.getBool('settings_amoled') ?? false;
+    themeId = _preferences.getString('settings_theme') ?? 'default';
+    customColor = _preferences.getInt('settings_custom_color') ?? 0xFFB36BFF;
     final savedSoundId = _preferences.getString('settings_click_sound') ?? 'click';
     clickSoundId = clickSounds.any((sound) => sound.id == savedSoundId) ? savedSoundId : 'click';
     final savedVolume = _preferences.getDouble('settings_click_volume') ?? 0.8;
@@ -56,6 +66,29 @@ class AppSettings extends ChangeNotifier {
 
   Future<void> setSoundsEnabled(bool enabled) =>
       _setBool('settings_sounds', enabled, () => soundsEnabled, (value) => soundsEnabled = value);
+
+  Future<void> setSnowEnabled(bool enabled) =>
+      _setBool('settings_snow', enabled, () => snowEnabled, (value) => snowEnabled = value);
+
+  Future<void> setAutoChristmas(bool enabled) => _setBool(
+        'settings_auto_christmas',
+        enabled,
+        () => autoChristmas,
+        (value) => autoChristmas = value,
+      );
+
+  Future<void> setAmoled(bool enabled) =>
+      _setBool('settings_amoled', enabled, () => amoled, (value) => amoled = value);
+
+  Future<void> setThemeId(String id) =>
+      _setValue('settings_theme', id, () => themeId, (value) => themeId = value);
+
+  Future<void> setCustomColor(int color) => _setValue(
+        'settings_custom_color',
+        color,
+        () => customColor,
+        (value) => customColor = value,
+      );
 
   Future<void> setClickSoundId(String id) async {
     if (!clickSounds.any((sound) => sound.id == id)) {
@@ -101,12 +134,27 @@ class AppSettings extends ChangeNotifier {
     bool Function() read,
     void Function(bool) write,
   ) async {
+    await _setValue(key, value, read, write);
+  }
+
+  Future<void> _setValue<T>(
+    String key,
+    T value,
+    T Function() read,
+    void Function(T) write,
+  ) async {
     final previous = read();
     if (previous == value) return;
     write(value);
     notifyListeners();
     try {
-      if (!await _preferences.setBool(key, value)) {
+      final saved = switch (value) {
+        bool v => await _preferences.setBool(key, v),
+        int v => await _preferences.setInt(key, v),
+        String v => await _preferences.setString(key, v),
+        _ => throw ArgumentError.value(value, 'value', 'Unsupported setting type'),
+      };
+      if (!saved) {
         throw StateError('Could not save setting: $key');
       }
     } catch (_) {
