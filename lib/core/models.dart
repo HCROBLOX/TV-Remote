@@ -1,4 +1,3 @@
-import 'package:flutter/widgets.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
 /// Tất cả phím mà giao diện remote có thể gửi.
@@ -28,7 +27,7 @@ enum TvBrand {
   const TvBrand(this.label, this.note, this.icon);
   final String label;
   final String note;
-  final IconData icon;
+  final FaIconData icon;
 }
 
 class TvDevice {
