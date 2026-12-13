@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
+import '../core/button_feedback.dart';
 import '../core/controllers.dart';
 import '../core/app_settings.dart';
 import '../core/models.dart';
@@ -118,19 +118,7 @@ class _RemotePageState extends State<RemotePage> {
 
   void _feedback() => unawaited(_playFeedback());
 
-  Future<void> _playFeedback() async {
-    try {
-      final settings = AppSettings.i;
-      await Future.wait([
-        if (settings.hapticsEnabled) HapticFeedback.lightImpact(),
-        if (settings.soundsEnabled) SystemSound.play(SystemSoundType.click),
-      ]);
-    } on PlatformException catch (e) {
-      debugPrint('Button feedback unavailable: $e');
-    } on MissingPluginException catch (e) {
-      debugPrint('Button feedback unavailable: $e');
-    }
-  }
+  Future<void> _playFeedback() => ButtonFeedback.i.play();
 
   void _sendFromTouch(RemoteKey key) {
     _feedback();

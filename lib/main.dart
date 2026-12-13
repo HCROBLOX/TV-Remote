@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'core/app_settings.dart';
+import 'core/button_feedback.dart';
 import 'core/store.dart';
 import 'ui/home_page.dart';
 import 'ui/theme.dart';
@@ -11,6 +12,7 @@ Future<void> main() async {
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   await Store.i.init();
   await AppSettings.i.init();
+  await ButtonFeedback.i.init();
   runApp(const TvRemoteApp());
 }
 

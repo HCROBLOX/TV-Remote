@@ -9,7 +9,9 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  audioplayers: ^6.7.1
   font_awesome_flutter: ^11.0.0
+  vibration: ^3.1.8
   web_socket_channel: ^3.0.0
   shared_preferences: ^2.2.3
   flutter_secure_storage: ^9.2.2
@@ -19,3 +21,4 @@ flutter:
   uses-material-design: true
   assets:
     - logo.png
+    - assets/sounds/tap_tap.wav
