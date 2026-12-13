@@ -31,7 +31,7 @@ jobs:
           mkdir -p android/app/src/main/res/drawable-nodpi
           cp logo.png android/app/src/main/res/drawable-nodpi/rain_tv_launcher.png
           sed -i 's/android:label="tv_remote"/android:label="Rain TV Remote"/; s#android:icon="@mipmap/ic_launcher"#android:icon="@drawable/rain_tv_launcher"#; s#android:roundIcon="@mipmap/ic_launcher_round"#android:roundIcon="@drawable/rain_tv_launcher"#' android/app/src/main/AndroidManifest.xml
-          sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/><uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/><application android:usesCleartextTraffic="true"#' android/app/src/main/AndroidManifest.xml
+          sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/><uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/><uses-permission android:name="android.permission.VIBRATE"/><application android:usesCleartextTraffic="true"#' android/app/src/main/AndroidManifest.xml
           sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 23/; s/minSdkVersion flutter.minSdkVersion/minSdkVersion 23/' android/app/build.gradle*
           grep -n "minSdk" android/app/build.gradle* || true
           grep -n "uses-permission" android/app/src/main/AndroidManifest.xml || true

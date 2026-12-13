@@ -5,7 +5,9 @@ import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
 import '../core/discovery.dart';
 import '../core/models.dart';
+import '../core/season.dart';
 import '../core/store.dart';
+import 'festive.dart';
 import 'remote_page.dart';
 import 'settings_page.dart';
 import 'theme.dart';
@@ -79,6 +81,9 @@ class _HomePageState extends State<HomePage> {
           const SizedBox(width: 10),
           const Text('Rain TV Remote', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
         ]),
+        bottom: resolveTheme().christmas
+            ? const PreferredSize(preferredSize: Size.fromHeight(22), child: ChristmasLights())
+            : null,
         actions: [
           if (_tab == 0)
             IconButton(
@@ -105,6 +110,7 @@ class _HomePageState extends State<HomePage> {
                 return ListView(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
                   children: [
+                    if (resolveTheme().christmas) const _ChristmasBanner(),
                     if (saved.isNotEmpty) ...[
                       const _Section('Thiết bị của bạn'),
                       for (final d in saved)
@@ -163,6 +169,35 @@ class _HomePageState extends State<HomePage> {
           NavigationDestination(icon: Icon(Icons.settings_outlined), label: 'Cài đặt'),
         ],
       ),
+    );
+  }
+}
+
+class _ChristmasBanner extends StatelessWidget {
+  const _ChristmasBanner();
+
+  @override
+  Widget build(BuildContext context) {
+    final (title, subtitle) = Season.greeting();
+    return Container(
+      margin: const EdgeInsets.only(top: 6, bottom: 4),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(colors: [Color(0xFFB3202D), Color(0xFF176B3A)]),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(children: [
+        const Icon(Icons.park_outlined, color: Colors.white, size: 30),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: Colors.white)),
+            const SizedBox(height: 2),
+            Text(subtitle, style: const TextStyle(color: Colors.white70, fontSize: 13)),
+          ]),
+        ),
+        const Icon(Icons.card_giftcard, color: Colors.white70, size: 22),
+      ]),
     );
   }
 }
