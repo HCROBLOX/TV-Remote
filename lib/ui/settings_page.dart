@@ -1,11 +1,21 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
-import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
 import '../core/app_settings.dart';
+import '../core/button_feedback.dart';
 import 'theme.dart';
 
-class SettingsPage extends StatelessWidget {
+class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
+
+  @override
+  State<SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsPageState extends State<SettingsPage> {
+  String? _previewingSoundId;
+  double? _volumePreview;
 
   Future<void> _setSetting(
     BuildContext context,
@@ -21,12 +31,31 @@ class SettingsPage extends StatelessWidget {
     }
   }
 
+  Future<void> _previewSound(String soundId) async {
+    if (_previewingSoundId != null) return;
+    setState(() => _previewingSoundId = soundId);
+    try {
+      final played = await ButtonFeedback.i.preview(soundId);
+      if (!mounted || played) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Không phát được âm thanh này. Hãy kiểm tra âm lượng thiết bị rồi thử lại.')),
+      );
+    } catch (error) {
+      debugPrint('Could not preview click sound: $error');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Có lỗi khi nghe thử âm thanh.')),
+      );
+    } finally {
+      if (mounted) setState(() => _previewingSoundId = null);
+    }
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: AppSettings.i,
         builder: (context, _) {
           final settings = AppSettings.i;
-          final vipThemeEnabled = settings.vipThemePreviewEnabled;
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
             children: [
@@ -48,7 +77,7 @@ class SettingsPage extends StatelessWidget {
                     SwitchListTile(
                       secondary: const Icon(Icons.volume_up_outlined),
                       title: const Text('Âm thanh khi bấm nút'),
-                      subtitle: const Text('Phát tiếng click của hệ thống'),
+                      subtitle: const Text('Phát âm thanh đã chọn mỗi lần bấm'),
                       value: settings.soundsEnabled,
                       onChanged: (value) => _setSetting(
                         context,
@@ -58,60 +87,63 @@ class SettingsPage extends StatelessWidget {
                   ],
                 ),
               ),
-              const _SectionTitle('Rain TV VIP'),
+              const _SectionTitle('Chọn âm thanh click'),
               Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(18),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
+                child: Column(
+                  children: [
+                    for (final sound in AppSettings.clickSounds)
+                      RadioListTile<String>(
+                        value: sound.id,
+                        groupValue: settings.clickSoundId,
+                        onChanged: (id) {
+                          if (id == null) return;
+                          _setSetting(context, () => settings.setClickSoundId(id));
+                        },
+                        title: Text(sound.title),
+                        subtitle: Text(sound.description),
+                        secondary: IconButton(
+                          tooltip: 'Nghe thử ${sound.title}',
+                          onPressed: _previewingSoundId == null
+                              ? () => unawaited(_previewSound(sound.id))
+                              : null,
+                          icon: _previewingSoundId == sound.id
+                              ? const SizedBox(
+                                  width: 22,
+                                  height: 22,
+                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                )
+                              : const Icon(Icons.play_circle_outline),
+                        ),
+                      ),
+                    const Divider(height: 1, indent: 16, endIndent: 16),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const FaIcon(FontAwesomeIcons.crown, color: Color(0xFFFFC857)),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              vipThemeEnabled ? 'Theme VIP đang dùng thử' : 'Theme Rain Glow',
-                              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17),
-                            ),
+                          Row(
+                            children: [
+                              const Icon(Icons.volume_down_outlined, size: 20),
+                              const SizedBox(width: 10),
+                              const Expanded(child: Text('Âm lượng tiếng click')),
+                              Text('${((_volumePreview ?? settings.clickSoundVolume) * 100).round()}%'),
+                            ],
                           ),
-                          if (vipThemeEnabled)
-                            const Icon(Icons.check_circle, color: AppColors.ok),
+                          Slider(
+                            value: _volumePreview ?? settings.clickSoundVolume,
+                            onChanged: (value) => setState(() => _volumePreview = value),
+                            onChangeEnd: (value) {
+                              setState(() => _volumePreview = null);
+                              unawaited(_setSetting(
+                                context,
+                                () => settings.setClickSoundVolume(value),
+                              ));
+                            },
+                          ),
                         ],
                       ),
-                      const SizedBox(height: 10),
-                      const Text(
-                        'Trải nghiệm giao diện điều khiển với điểm nhấn xanh cyan.',
-                        style: TextStyle(color: AppColors.muted, height: 1.4),
-                      ),
-                      const SizedBox(height: 8),
-                      const Text(
-                        'Bản minh hoạ: không thanh toán và không phát sinh giao dịch.',
-                        style: TextStyle(color: AppColors.muted, fontSize: 12),
-                      ),
-                      const SizedBox(height: 16),
-                      SizedBox(
-                        width: double.infinity,
-                        child: vipThemeEnabled
-                            ? OutlinedButton.icon(
-                                onPressed: () => _setSetting(
-                                  context,
-                                  () => settings.setVipThemePreviewEnabled(false),
-                                ),
-                                icon: const Icon(Icons.palette_outlined),
-                                label: const Text('Tắt theme dùng thử'),
-                              )
-                            : FilledButton.icon(
-                                onPressed: () => _setSetting(
-                                  context,
-                                  () => settings.setVipThemePreviewEnabled(true),
-                                ),
-                                icon: const Icon(Icons.lock_open),
-                                label: const Text('Dùng thử theme VIP'),
-                              ),
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(height: 12),

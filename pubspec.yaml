@@ -21,4 +21,5 @@ flutter:
   uses-material-design: true
   assets:
     - logo.png
+    - assets/sounds/click.wav
     - assets/sounds/tap_tap.wav

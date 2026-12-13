@@ -20,13 +20,10 @@ class TvRemoteApp extends StatelessWidget {
   const TvRemoteApp({super.key});
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-        listenable: AppSettings.i,
-        builder: (context, _) => MaterialApp(
-          title: 'Rain TV Remote',
-          debugShowCheckedModeBanner: false,
-          theme: buildTheme(vipTheme: AppSettings.i.vipThemePreviewEnabled),
-          home: const HomePage(),
-        ),
+  Widget build(BuildContext context) => MaterialApp(
+        title: 'Rain TV Remote',
+        debugShowCheckedModeBanner: false,
+        theme: buildTheme(),
+        home: const HomePage(),
       );
 }
