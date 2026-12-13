@@ -7,6 +7,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
@@ -18,21 +19,57 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          cache: true
 
       - name: Tạo khung Android và cấu hình quyền
+        shell: bash
         run: |
           flutter create --org com.tvremote --project-name tv_remote --platforms=android tmp_app
+          rm -rf android
           cp -r tmp_app/android ./android
           rm -rf tmp_app
           sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/><uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/><application android:usesCleartextTraffic="true"#' android/app/src/main/AndroidManifest.xml
           sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 23/; s/minSdkVersion flutter.minSdkVersion/minSdkVersion 23/' android/app/build.gradle*
+          grep -n "minSdk" android/app/build.gradle* || true
+          grep -n "uses-permission" android/app/src/main/AndroidManifest.xml || true
 
       - name: Build APK
+        shell: bash
         run: |
-          flutter pub get
-          flutter build apk --release
+          set -o pipefail
+          {
+            echo "=== flutter pub get ==="
+            flutter pub get
+            echo "=== flutter analyze (chỉ để xem, không chặn build) ==="
+            flutter analyze --no-fatal-infos --no-fatal-warnings || true
+            echo "=== flutter build apk ==="
+            flutter build apk --release --no-tree-shake-icons
+          } 2>&1 | tee build.log
+
+      - name: Tóm tắt lỗi (xem ở trang Summary của lần chạy)
+        if: failure()
+        shell: bash
+        run: |
+          {
+            echo '### Các dòng lỗi chính'
+            echo '```'
+            grep -nE "error •|Error:|error:|FAILURE|What went wrong|Could not|Because|version solving failed" build.log | head -40 || true
+            echo '```'
+            echo '### 40 dòng cuối của log'
+            echo '```'
+            tail -n 40 build.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: build-log
+          path: build.log
+          if-no-files-found: ignore
 
       - uses: actions/upload-artifact@v4
         with:
           name: tv-remote-apk
           path: build/app/outputs/flutter-apk/app-release.apk
+          
