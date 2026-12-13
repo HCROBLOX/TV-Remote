@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
 import '../core/controllers.dart';
+import '../core/app_settings.dart';
 import '../core/models.dart';
 import '../core/net.dart';
 import '../core/store.dart';
@@ -23,6 +26,11 @@ class _RemotePageState extends State<RemotePage> {
   _Status _status = _Status.connecting;
   String _msg = '';
   int _tab = 0;
+  Offset _touchStart = Offset.zero;
+
+  bool get _compact => MediaQuery.sizeOf(context).height < 760;
+  double get _keySize => _compact ? 46 : 52;
+  double get _sectionGap => _compact ? 12 : 16;
 
   @override
   void initState() {
@@ -108,8 +116,28 @@ class _RemotePageState extends State<RemotePage> {
     );
   }
 
+  void _feedback() => unawaited(_playFeedback());
+
+  Future<void> _playFeedback() async {
+    try {
+      final settings = AppSettings.i;
+      await Future.wait([
+        if (settings.hapticsEnabled) HapticFeedback.lightImpact(),
+        if (settings.soundsEnabled) SystemSound.play(SystemSoundType.click),
+      ]);
+    } on PlatformException catch (e) {
+      debugPrint('Button feedback unavailable: $e');
+    } on MissingPluginException catch (e) {
+      debugPrint('Button feedback unavailable: $e');
+    }
+  }
+
+  void _sendFromTouch(RemoteKey key) {
+    _feedback();
+    unawaited(_send(key));
+  }
+
   Future<void> _send(RemoteKey k) async {
-    HapticFeedback.lightImpact();
     try {
       await _c.send(k);
     } catch (e) {
@@ -118,14 +146,15 @@ class _RemotePageState extends State<RemotePage> {
   }
 
   // ───────────── helpers dựng nút ─────────────
-  Widget _k(RemoteKey k, {FaIconData? icon, String? label, double size = 56, double iconSize = 18, bool repeat = false, Color? color}) =>
+  Widget _k(RemoteKey k, {FaIconData? icon, String? label, double? size, double iconSize = 18, bool repeat = false, Color? color}) =>
       KeyButton(
         rkey: k,
-        size: size,
+        size: size ?? _keySize,
         color: color,
         repeat: repeat,
         enabled: _c.supported.contains(k),
         onKey: _send,
+        onPress: _feedback,
         child: label != null ? Text(label) : FaIcon(icon!, size: iconSize),
       );
 
@@ -136,6 +165,7 @@ class _RemotePageState extends State<RemotePage> {
         circle: false,
         enabled: _c.supported.contains(k),
         onKey: _send,
+        onPress: _feedback,
         child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
           FaIcon(icon, size: 13),
           const SizedBox(width: 8),
@@ -145,22 +175,24 @@ class _RemotePageState extends State<RemotePage> {
 
   Widget _pill({required RemoteKey up, required RemoteKey down, required FaIconData upIcon, required FaIconData downIcon, required String label}) =>
       Container(
-        width: 74,
-        padding: const EdgeInsets.symmetric(vertical: 8),
+        width: _compact ? 66 : 72,
+        padding: EdgeInsets.symmetric(vertical: _compact ? 5 : 8),
         decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(40)),
         child: Column(children: [
-          _k(up, icon: upIcon, size: 56, repeat: true),
+          _k(up, icon: upIcon, size: _compact ? 42 : 48, repeat: true),
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 14),
+            padding: EdgeInsets.symmetric(vertical: _compact ? 7 : 10),
             child: Text(label, style: const TextStyle(color: AppColors.muted, fontWeight: FontWeight.w800, letterSpacing: 1)),
           ),
-          _k(down, icon: downIcon, size: 56, repeat: true),
+          _k(down, icon: downIcon, size: _compact ? 42 : 48, repeat: true),
         ]),
       );
 
-  Widget _dpad() => SizedBox(
-        width: 250,
-        height: 250,
+  Widget _dpad() {
+    final size = _compact ? 206.0 : 224.0;
+    return SizedBox(
+        width: size,
+        height: size,
         child: Stack(alignment: Alignment.center, children: [
           Container(
             decoration: BoxDecoration(
@@ -173,11 +205,12 @@ class _RemotePageState extends State<RemotePage> {
           Align(alignment: Alignment.bottomCenter, child: Padding(padding: const EdgeInsets.only(bottom: 10), child: _arrow(RemoteKey.down, FontAwesomeIcons.chevronDown))),
           Align(alignment: Alignment.centerLeft, child: Padding(padding: const EdgeInsets.only(left: 10), child: _arrow(RemoteKey.left, FontAwesomeIcons.chevronLeft))),
           Align(alignment: Alignment.centerRight, child: Padding(padding: const EdgeInsets.only(right: 10), child: _arrow(RemoteKey.right, FontAwesomeIcons.chevronRight))),
-          _k(RemoteKey.ok, label: 'OK', size: 92, color: AppColors.accent),
+          _k(RemoteKey.ok, label: 'OK', size: _compact ? 78 : 86, color: Theme.of(context).colorScheme.primary),
         ]),
       );
+  }
 
-  Widget _arrow(RemoteKey k, FaIconData i) => _k(k, icon: i, size: 56, repeat: true, color: Colors.transparent);
+  Widget _arrow(RemoteKey k, FaIconData i) => _k(k, icon: i, size: _compact ? 46 : 50, repeat: true, color: Colors.transparent);
 
   Widget _row(List<Widget> c, {MainAxisAlignment a = MainAxisAlignment.spaceEvenly}) =>
       Row(mainAxisAlignment: a, children: c);
@@ -189,28 +222,28 @@ class _RemotePageState extends State<RemotePage> {
           _k(RemoteKey.settings, icon: FontAwesomeIcons.gear),
           _k(RemoteKey.search, icon: FontAwesomeIcons.magnifyingGlass),
         ]),
-        const SizedBox(height: 22),
+        SizedBox(height: _sectionGap),
         _dpad(),
-        const SizedBox(height: 22),
+        SizedBox(height: _sectionGap),
         _row([
           _k(RemoteKey.back, icon: FontAwesomeIcons.arrowLeft),
           _k(RemoteKey.home, icon: FontAwesomeIcons.house),
           _k(RemoteKey.menu, icon: FontAwesomeIcons.bars),
           _k(RemoteKey.exit, icon: FontAwesomeIcons.xmark),
         ]),
-        const SizedBox(height: 22),
+        SizedBox(height: _sectionGap),
         _row([
           _pill(up: RemoteKey.volUp, down: RemoteKey.volDown, upIcon: FontAwesomeIcons.plus, downIcon: FontAwesomeIcons.minus, label: 'VOL'),
           Column(children: [
             _k(RemoteKey.mute, icon: FontAwesomeIcons.volumeXmark),
-            const SizedBox(height: 14),
+            SizedBox(height: _compact ? 8 : 12),
             _k(RemoteKey.prevCh, icon: FontAwesomeIcons.rotateLeft),
-            const SizedBox(height: 14),
+            SizedBox(height: _compact ? 8 : 12),
             _k(RemoteKey.info, icon: FontAwesomeIcons.circleInfo),
           ]),
           _pill(up: RemoteKey.chUp, down: RemoteKey.chDown, upIcon: FontAwesomeIcons.chevronUp, downIcon: FontAwesomeIcons.chevronDown, label: 'CH'),
         ]),
-        const SizedBox(height: 22),
+        SizedBox(height: _sectionGap),
         Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 10, children: [
           _k(RemoteKey.prev, icon: FontAwesomeIcons.backwardStep, size: 46, iconSize: 15),
           _k(RemoteKey.rewind, icon: FontAwesomeIcons.backward, size: 46, iconSize: 15),
@@ -220,9 +253,9 @@ class _RemotePageState extends State<RemotePage> {
           _k(RemoteKey.fastForward, icon: FontAwesomeIcons.forward, size: 46, iconSize: 15),
           _k(RemoteKey.next, icon: FontAwesomeIcons.forwardStep, size: 46, iconSize: 15),
         ]),
-        const SizedBox(height: 22),
+        SizedBox(height: _sectionGap),
         _colors(),
-        const SizedBox(height: 22),
+        SizedBox(height: _sectionGap),
         Wrap(alignment: WrapAlignment.center, spacing: 10, runSpacing: 10, children: [
           _chip(RemoteKey.guide, FontAwesomeIcons.tableList, 'Hướng dẫn'),
           _chip(RemoteKey.subtitles, FontAwesomeIcons.closedCaptioning, 'Phụ đề'),
@@ -245,29 +278,81 @@ class _RemotePageState extends State<RemotePage> {
             color: e.value,
             enabled: _c.supported.contains(e.key),
             onKey: _send,
+            onPress: _feedback,
             child: const SizedBox.shrink(),
           ),
       ]);
 
   Widget _numpad() => Column(children: [
         for (final r in [[1, 2, 3], [4, 5, 6], [7, 8, 9]]) ...[
-          _row([for (final n in r) _k(RemoteKeyX.digit(n), label: '$n', size: 78)]),
-          const SizedBox(height: 14),
+          _row([for (final n in r)           _k(RemoteKeyX.digit(n), label: '$n', size: _compact ? 64 : 70)]),
+          SizedBox(height: _compact ? 8 : 10),
         ],
         _row([
-          _k(RemoteKey.prevCh, icon: FontAwesomeIcons.rotateLeft, size: 78),
-          _k(RemoteKey.n0, label: '0', size: 78),
-          _k(RemoteKey.exit, icon: FontAwesomeIcons.xmark, size: 78),
+          _k(RemoteKey.prevCh, icon: FontAwesomeIcons.rotateLeft, size: _compact ? 64 : 70),
+          _k(RemoteKey.n0, label: '0', size: _compact ? 64 : 70),
+          _k(RemoteKey.exit, icon: FontAwesomeIcons.xmark, size: _compact ? 64 : 70),
         ]),
-        const SizedBox(height: 28),
+        SizedBox(height: _sectionGap),
         _colors(),
-        const SizedBox(height: 28),
+        SizedBox(height: _sectionGap),
         _row([
           _pill(up: RemoteKey.volUp, down: RemoteKey.volDown, upIcon: FontAwesomeIcons.plus, downIcon: FontAwesomeIcons.minus, label: 'VOL'),
           _k(RemoteKey.mute, icon: FontAwesomeIcons.volumeXmark),
           _pill(up: RemoteKey.chUp, down: RemoteKey.chDown, upIcon: FontAwesomeIcons.chevronUp, downIcon: FontAwesomeIcons.chevronDown, label: 'CH'),
         ]),
       ]);
+
+  Widget _touchpad() => Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          children: [
+            const Text(
+              'Vuốt để điều khiển',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Vuốt lên, xuống, trái hoặc phải. Chạm để chọn OK.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: AppColors.muted),
+            ),
+            Expanded(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => _sendFromTouch(RemoteKey.ok),
+                onPanStart: (details) => _touchStart = details.localPosition,
+                onPanEnd: (details) {
+                  final delta = details.localPosition - _touchStart;
+                  if (delta.distance < 28) return;
+                  final key = delta.dx.abs() > delta.dy.abs()
+                      ? (delta.dx > 0 ? RemoteKey.right : RemoteKey.left)
+                      : (delta.dy > 0 ? RemoteKey.down : RemoteKey.up);
+                  _sendFromTouch(key);
+                },
+                child: Container(
+                  width: double.infinity,
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(28),
+                    border: Border.all(color: AppColors.surface2, width: 2),
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.open_with, size: 42, color: Theme.of(context).colorScheme.primary.withOpacity(.9)),
+                      const SizedBox(height: 12),
+                      const Text('KHU VỰC CẢM ỨNG', style: TextStyle(color: AppColors.muted, letterSpacing: 1.4)),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            _k(RemoteKey.ok, label: 'OK', size: 58, color: Theme.of(context).colorScheme.primary),
+          ],
+        ),
+      );
 
   Widget _banner() {
     final connecting = _status == _Status.connecting;
@@ -328,32 +413,40 @@ class _RemotePageState extends State<RemotePage> {
       body: SafeArea(
         child: Column(children: [
           if (!ok) _banner(),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-            child: SegmentedButton<int>(
-              showSelectedIcon: false,
-              segments: const [
-                ButtonSegment(value: 0, icon: FaIcon(FontAwesomeIcons.gamepad, size: 15), label: Text('Điều khiển')),
-                ButtonSegment(value: 1, icon: FaIcon(FontAwesomeIcons.hashtag, size: 15), label: Text('Phím số')),
-              ],
-              selected: {_tab},
-              onSelectionChanged: (s) => setState(() => _tab = s.first),
-            ),
-          ),
           Expanded(
             child: AbsorbPointer(
               absorbing: !ok,
               child: AnimatedOpacity(
                 opacity: ok ? 1 : 0.45,
                 duration: const Duration(milliseconds: 200),
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 32),
-                  child: _tab == 0 ? _controls() : _numpad(),
+                child: IndexedStack(
+                  index: _tab,
+                  children: [
+                    SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
+                      child: _controls(),
+                    ),
+                    SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
+                      child: _numpad(),
+                    ),
+                    _touchpad(),
+                  ],
                 ),
               ),
             ),
           ),
         ]),
+      ),
+      bottomNavigationBar: NavigationBar(
+        height: 66,
+        selectedIndex: _tab,
+        onDestinationSelected: (index) => setState(() => _tab = index),
+        destinations: const [
+          NavigationDestination(icon: Icon(Icons.gamepad_outlined), label: 'Phím bấm'),
+          NavigationDestination(icon: Icon(Icons.dialpad), label: 'Bàn phím số'),
+          NavigationDestination(icon: Icon(Icons.swipe), label: 'Cảm ứng'),
+        ],
       ),
     );
   }

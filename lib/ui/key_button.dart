@@ -14,6 +14,7 @@ class KeyButton extends StatefulWidget {
     required this.onKey,
     this.enabled = true,
     this.repeat = false,
+    this.onPress,
     this.size = 56,
     this.width,
     this.circle = true,
@@ -23,6 +24,7 @@ class KeyButton extends StatefulWidget {
   final RemoteKey rkey;
   final Widget child;
   final void Function(RemoteKey) onKey;
+  final VoidCallback? onPress;
   final bool enabled, repeat, circle;
   final double size;
   final double? width;
@@ -39,6 +41,7 @@ class _KeyButtonState extends State<KeyButton> {
   void _press() {
     if (!widget.enabled) return;
     setState(() => _down = true);
+    widget.onPress?.call();
     widget.onKey(widget.rkey);
     if (widget.repeat) {
       _t = Timer(const Duration(milliseconds: 450), () {
