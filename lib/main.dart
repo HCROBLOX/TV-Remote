@@ -17,7 +17,7 @@ class TvRemoteApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-        title: 'TV Remote',
+        title: 'Rain TV Remote',
         debugShowCheckedModeBanner: false,
         theme: buildTheme(),
         home: const HomePage(),

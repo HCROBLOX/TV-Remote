@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#128bff"/>
+      <stop offset=".48" stop-color="#07184d"/>
+      <stop offset="1" stop-color="#020718"/>
+    </linearGradient>
+    <linearGradient id="shine" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff"/>
+      <stop offset="1" stop-color="#c5dcff"/>
+    </linearGradient>
+    <linearGradient id="aqua" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#25f2ff"/>
+      <stop offset="1" stop-color="#087cff"/>
+    </linearGradient>
+  </defs>
+  <rect x="3" y="3" width="122" height="122" rx="25" fill="url(#tile)" stroke="#11caff" stroke-width="2"/>
+  <path d="M12 83C26 45 68 20 116 21" fill="none" stroke="#146dff" stroke-opacity=".45" stroke-width="9"/>
+  <path d="M31 81 42 43h30c12 0 17 17 6 22l-12 5 18 18H59L45 73l-3 8z" fill="url(#shine)"/>
+  <path d="m52 55 17 9-17 10z" fill="url(#aqua)"/>
+  <path d="M82 34c10-8 22-5 29 5M87 42c7-5 14-3 18 3M91 50c3-2 6-1 8 2" fill="none" stroke="#16eaff" stroke-linecap="round" stroke-width="3.5"/>
+  <path d="M19 93h90" stroke="#12cfff" stroke-width="1.5" opacity=".8"/>
+</svg>

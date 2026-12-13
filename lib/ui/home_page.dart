@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
 import '../core/discovery.dart';
@@ -69,10 +70,10 @@ class _HomePageState extends State<HomePage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Row(children: [
-          FaIcon(FontAwesomeIcons.tv, size: 20, color: AppColors.accent),
-          SizedBox(width: 12),
-          Text('TV Remote', style: TextStyle(fontWeight: FontWeight.w800)),
+        title: Row(children: [
+          SvgPicture.asset('assets/rain_tv_remote_logo.svg', width: 36, height: 36),
+          const SizedBox(width: 10),
+          const Text('Rain TV Remote', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
         ]),
         actions: [
           IconButton(

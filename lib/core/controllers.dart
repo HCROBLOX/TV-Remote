@@ -105,7 +105,7 @@ class SamsungController extends TvController {
   @override
   Future<void> connect() async {
     await dispose();
-    final name = base64Encode(utf8.encode('Flutter TV Remote'));
+    final name = base64Encode(utf8.encode('Rain TV Remote'));
     final token = device.extra['token'];
     final url = 'wss://${device.ip}:8002/api/v2/channels/samsung.remote.control?name=$name'
         '${token != null ? '&token=$token' : ''}';
@@ -529,7 +529,7 @@ class AndroidTvController extends TvController {
 
   @override
   Future<void> startPairing() async {
-    _pairing = await TvPairing.start(device.ip, identity: await Store.i.identity(), clientName: 'TV Remote');
+    _pairing = await TvPairing.start(device.ip, identity: await Store.i.identity(), clientName: 'Rain TV Remote');
   }
 
   @override
