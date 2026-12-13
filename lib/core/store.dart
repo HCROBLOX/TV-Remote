@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:androidtv_direct/androidtv_direct.dart';
+import 'package:androidtv_direct/androidtv_direct.dart' hide TvDevice;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
