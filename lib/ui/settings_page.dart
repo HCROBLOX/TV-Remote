@@ -89,61 +89,63 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
               const _SectionTitle('Chọn âm thanh click'),
               Card(
-                child: Column(
-                  children: [
-                    for (final sound in AppSettings.clickSounds)
-                      RadioListTile<String>(
-                        value: sound.id,
-                        groupValue: settings.clickSoundId,
-                        onChanged: (id) {
-                          if (id == null) return;
-                          _setSetting(context, () => settings.setClickSoundId(id));
-                        },
-                        title: Text(sound.title),
-                        subtitle: Text(sound.description),
-                        secondary: IconButton(
-                          tooltip: 'Nghe thử ${sound.title}',
-                          onPressed: _previewingSoundId == null
-                              ? () => unawaited(_previewSound(sound.id))
-                              : null,
-                          icon: _previewingSoundId == sound.id
-                              ? const SizedBox(
-                                  width: 22,
-                                  height: 22,
-                                  child: CircularProgressIndicator(strokeWidth: 2),
-                                )
-                              : const Icon(Icons.play_circle_outline),
+                child: RadioGroup<String>(
+                  groupValue: settings.clickSoundId,
+                  onChanged: (id) {
+                    if (id == null) return;
+                    _setSetting(context, () => settings.setClickSoundId(id));
+                  },
+                  child: Column(
+                    children: [
+                      for (final sound in AppSettings.clickSounds)
+                        RadioListTile<String>(
+                          value: sound.id,
+                          title: Text(sound.title),
+                          subtitle: Text(sound.description),
+                          secondary: IconButton(
+                            tooltip: 'Nghe thử ${sound.title}',
+                            onPressed: _previewingSoundId == null
+                                ? () => unawaited(_previewSound(sound.id))
+                                : null,
+                            icon: _previewingSoundId == sound.id
+                                ? const SizedBox(
+                                    width: 22,
+                                    height: 22,
+                                    child: CircularProgressIndicator(strokeWidth: 2),
+                                  )
+                                : const Icon(Icons.play_circle_outline),
+                          ),
+                        ),
+                      const Divider(height: 1, indent: 16, endIndent: 16),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                const Icon(Icons.volume_down_outlined, size: 20),
+                                const SizedBox(width: 10),
+                                const Expanded(child: Text('Âm lượng tiếng click')),
+                                Text('${((_volumePreview ?? settings.clickSoundVolume) * 100).round()}%'),
+                              ],
+                            ),
+                            Slider(
+                              value: _volumePreview ?? settings.clickSoundVolume,
+                              onChanged: (value) => setState(() => _volumePreview = value),
+                              onChangeEnd: (value) {
+                                setState(() => _volumePreview = null);
+                                unawaited(_setSetting(
+                                  context,
+                                  () => settings.setClickSoundVolume(value),
+                                ));
+                              },
+                            ),
+                          ],
                         ),
                       ),
-                    const Divider(height: 1, indent: 16, endIndent: 16),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              const Icon(Icons.volume_down_outlined, size: 20),
-                              const SizedBox(width: 10),
-                              const Expanded(child: Text('Âm lượng tiếng click')),
-                              Text('${((_volumePreview ?? settings.clickSoundVolume) * 100).round()}%'),
-                            ],
-                          ),
-                          Slider(
-                            value: _volumePreview ?? settings.clickSoundVolume,
-                            onChanged: (value) => setState(() => _volumePreview = value),
-                            onChangeEnd: (value) {
-                              setState(() => _volumePreview = null);
-                              unawaited(_setSetting(
-                                context,
-                                () => settings.setClickSoundVolume(value),
-                              ));
-                            },
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
               const SizedBox(height: 12),

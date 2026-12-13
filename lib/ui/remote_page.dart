@@ -5,7 +5,6 @@ import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
 import '../core/button_feedback.dart';
 import '../core/controllers.dart';
-import '../core/app_settings.dart';
 import '../core/models.dart';
 import '../core/net.dart';
 import '../core/store.dart';
