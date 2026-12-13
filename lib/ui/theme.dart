@@ -10,11 +10,12 @@ class AppColors {
   static const muted = Color(0xFF8B94A7);
 }
 
-ThemeData buildTheme() {
+ThemeData buildTheme({bool vipTheme = false}) {
+  final accent = vipTheme ? const Color(0xFF15D9E8) : AppColors.accent;
   final scheme = ColorScheme.fromSeed(
-    seedColor: AppColors.accent,
+    seedColor: accent,
     brightness: Brightness.dark,
-  ).copyWith(surface: AppColors.surface, primary: AppColors.accent);
+  ).copyWith(surface: AppColors.surface, primary: accent);
   return ThemeData(
     useMaterial3: true,
     colorScheme: scheme,

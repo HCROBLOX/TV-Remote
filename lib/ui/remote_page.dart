@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
 import '../core/controllers.dart';
+import '../core/app_settings.dart';
 import '../core/models.dart';
 import '../core/net.dart';
 import '../core/store.dart';
@@ -119,9 +120,10 @@ class _RemotePageState extends State<RemotePage> {
 
   Future<void> _playFeedback() async {
     try {
+      final settings = AppSettings.i;
       await Future.wait([
-        HapticFeedback.lightImpact(),
-        SystemSound.play(SystemSoundType.click),
+        if (settings.hapticsEnabled) HapticFeedback.lightImpact(),
+        if (settings.soundsEnabled) SystemSound.play(SystemSoundType.click),
       ]);
     } on PlatformException catch (e) {
       debugPrint('Button feedback unavailable: $e');
@@ -203,7 +205,7 @@ class _RemotePageState extends State<RemotePage> {
           Align(alignment: Alignment.bottomCenter, child: Padding(padding: const EdgeInsets.only(bottom: 10), child: _arrow(RemoteKey.down, FontAwesomeIcons.chevronDown))),
           Align(alignment: Alignment.centerLeft, child: Padding(padding: const EdgeInsets.only(left: 10), child: _arrow(RemoteKey.left, FontAwesomeIcons.chevronLeft))),
           Align(alignment: Alignment.centerRight, child: Padding(padding: const EdgeInsets.only(right: 10), child: _arrow(RemoteKey.right, FontAwesomeIcons.chevronRight))),
-          _k(RemoteKey.ok, label: 'OK', size: _compact ? 78 : 86, color: AppColors.accent),
+          _k(RemoteKey.ok, label: 'OK', size: _compact ? 78 : 86, color: Theme.of(context).colorScheme.primary),
         ]),
       );
   }
@@ -338,7 +340,7 @@ class _RemotePageState extends State<RemotePage> {
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(Icons.open_with, size: 42, color: AppColors.accent.withOpacity(.9)),
+                      Icon(Icons.open_with, size: 42, color: Theme.of(context).colorScheme.primary.withOpacity(.9)),
                       const SizedBox(height: 12),
                       const Text('KHU VỰC CẢM ỨNG', style: TextStyle(color: AppColors.muted, letterSpacing: 1.4)),
                     ],
@@ -347,7 +349,7 @@ class _RemotePageState extends State<RemotePage> {
               ),
             ),
             const SizedBox(height: 12),
-            _k(RemoteKey.ok, label: 'OK', size: 58, color: AppColors.accent),
+            _k(RemoteKey.ok, label: 'OK', size: 58, color: Theme.of(context).colorScheme.primary),
           ],
         ),
       );

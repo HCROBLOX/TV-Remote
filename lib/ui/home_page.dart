@@ -1,13 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
 import '../core/discovery.dart';
 import '../core/models.dart';
 import '../core/store.dart';
 import 'remote_page.dart';
+import 'settings_page.dart';
 import 'theme.dart';
 
 class HomePage extends StatefulWidget {
@@ -20,6 +20,7 @@ class _HomePageState extends State<HomePage> {
   final _found = <TvDevice>[];
   bool _scanning = false;
   double _progress = 0;
+  int _tab = 0;
   StreamSubscription<TvDevice>? _sub;
 
   @override
@@ -71,79 +72,96 @@ class _HomePageState extends State<HomePage> {
     return Scaffold(
       appBar: AppBar(
         title: Row(children: [
-          SvgPicture.asset('assets/rain_tv_remote_logo.svg', width: 36, height: 36),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(9),
+            child: Image.asset('logo.png', width: 36, height: 36, fit: BoxFit.cover),
+          ),
           const SizedBox(width: 10),
           const Text('Rain TV Remote', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
         ]),
         actions: [
-          IconButton(
-            tooltip: 'Quét lại',
-            onPressed: _scanning ? null : _scan,
-            icon: const FaIcon(FontAwesomeIcons.arrowsRotate, size: 18),
-          ),
+          if (_tab == 0)
+            IconButton(
+              tooltip: 'Quét lại',
+              onPressed: _scanning ? null : _scan,
+              icon: const FaIcon(FontAwesomeIcons.arrowsRotate, size: 18),
+            ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _manual,
-        backgroundColor: AppColors.accent,
-        foregroundColor: Colors.white,
-        icon: const FaIcon(FontAwesomeIcons.plus, size: 16),
-        label: const Text('Thêm thủ công'),
-      ),
-      body: ListenableBuilder(
-        listenable: Store.i,
-        builder: (context, _) {
-          final saved = Store.i.devices;
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
-            children: [
-              if (saved.isNotEmpty) ...[
-                const _Section('Thiết bị của bạn'),
-                for (final d in saved)
-                  Dismissible(
-                    key: ValueKey(d.id),
-                    direction: DismissDirection.endToStart,
-                    onDismissed: (_) => Store.i.remove(d),
-                    background: Container(
-                      alignment: Alignment.centerRight,
-                      padding: const EdgeInsets.only(right: 24),
-                      margin: const EdgeInsets.only(bottom: 10),
-                      decoration: BoxDecoration(color: AppColors.danger, borderRadius: BorderRadius.circular(20)),
-                      child: const FaIcon(FontAwesomeIcons.trash, color: Colors.white),
-                    ),
-                    child: _DeviceCard(
-                      d,
-                      trailing: const FaIcon(FontAwesomeIcons.chevronRight, size: 14, color: AppColors.muted),
-                      onTap: () => Navigator.push(
-                          context, MaterialPageRoute(builder: (_) => RemotePage(device: d))),
-                    ),
-                  ),
-              ],
-              _Section(_scanning ? 'Đang dò TV trong mạng… ${(_progress * 100).round()}%' : 'Tìm thấy trên mạng'),
-              if (_scanning)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: LinearProgressIndicator(value: _progress, minHeight: 6, backgroundColor: AppColors.surface2),
-                  ),
-                ),
-              for (final d in _found)
-                _DeviceCard(d,
-                    trailing: FilledButton(onPressed: () => _open(d), child: const Text('Kết nối')),
-                    onTap: () => _open(d)),
-              if (!_scanning && _found.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Text(
-                    'Chưa thấy TV nào. Hãy bật TV, kết nối cùng Wi‑Fi với điện thoại rồi bấm quét lại, hoặc thêm thủ công bằng địa chỉ IP.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: AppColors.muted, height: 1.5),
-                  ),
-                ),
-            ],
-          );
-        },
+      floatingActionButton: _tab == 0
+          ? FloatingActionButton.extended(
+              onPressed: _manual,
+              backgroundColor: Theme.of(context).colorScheme.primary,
+              foregroundColor: Colors.white,
+              icon: const FaIcon(FontAwesomeIcons.plus, size: 16),
+              label: const Text('Thêm thủ công'),
+            )
+          : null,
+      body: _tab == 0
+          ? ListenableBuilder(
+              listenable: Store.i,
+              builder: (context, _) {
+                final saved = Store.i.devices;
+                return ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
+                  children: [
+                    if (saved.isNotEmpty) ...[
+                      const _Section('Thiết bị của bạn'),
+                      for (final d in saved)
+                        Dismissible(
+                          key: ValueKey(d.id),
+                          direction: DismissDirection.endToStart,
+                          onDismissed: (_) => Store.i.remove(d),
+                          background: Container(
+                            alignment: Alignment.centerRight,
+                            padding: const EdgeInsets.only(right: 24),
+                            margin: const EdgeInsets.only(bottom: 10),
+                            decoration: BoxDecoration(color: AppColors.danger, borderRadius: BorderRadius.circular(20)),
+                            child: const FaIcon(FontAwesomeIcons.trash, color: Colors.white),
+                          ),
+                          child: _DeviceCard(
+                            d,
+                            trailing: const FaIcon(FontAwesomeIcons.chevronRight, size: 14, color: AppColors.muted),
+                            onTap: () => Navigator.push(
+                                context, MaterialPageRoute(builder: (_) => RemotePage(device: d))),
+                          ),
+                        ),
+                    ],
+                    _Section(_scanning ? 'Đang dò TV trong mạng… ${(_progress * 100).round()}%' : 'Tìm thấy trên mạng'),
+                    if (_scanning)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: LinearProgressIndicator(value: _progress, minHeight: 6, backgroundColor: AppColors.surface2),
+                        ),
+                      ),
+                    for (final d in _found)
+                      _DeviceCard(d,
+                          trailing: FilledButton(onPressed: () => _open(d), child: const Text('Kết nối')),
+                          onTap: () => _open(d)),
+                    if (!_scanning && _found.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.all(24),
+                        child: Text(
+                          'Chưa thấy TV nào. Hãy bật TV, kết nối cùng Wi‑Fi với điện thoại rồi bấm quét lại, hoặc thêm thủ công bằng địa chỉ IP.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: AppColors.muted, height: 1.5),
+                        ),
+                      ),
+                  ],
+                );
+              },
+            )
+          : const SettingsPage(),
+      bottomNavigationBar: NavigationBar(
+        height: 66,
+        selectedIndex: _tab,
+        onDestinationSelected: (index) => setState(() => _tab = index),
+        destinations: const [
+          NavigationDestination(icon: Icon(Icons.tv_outlined), label: 'Thiết bị'),
+          NavigationDestination(icon: Icon(Icons.settings_outlined), label: 'Cài đặt'),
+        ],
       ),
     );
   }
@@ -167,37 +185,40 @@ class _DeviceCard extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Card(
-        margin: const EdgeInsets.only(bottom: 10),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(20),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Row(children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(colors: [AppColors.accent, Color(0xFF7B61FF)]),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Center(child: FaIcon(d.brand.icon, size: 20, color: Colors.white)),
+  Widget build(BuildContext context) {
+    final accent = Theme.of(context).colorScheme.primary;
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(children: [
+            Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                gradient: LinearGradient(colors: [accent, const Color(0xFF7B61FF)]),
+                borderRadius: BorderRadius.circular(14),
               ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(d.name, maxLines: 1, overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-                  const SizedBox(height: 2),
-                  Text('${d.brand.label} · ${d.ip}', style: const TextStyle(color: AppColors.muted, fontSize: 13)),
-                ]),
-              ),
-              trailing,
-            ]),
-          ),
+              child: Center(child: FaIcon(d.brand.icon, size: 20, color: Colors.white)),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(d.name, maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+                const SizedBox(height: 2),
+                Text('${d.brand.label} · ${d.ip}', style: const TextStyle(color: AppColors.muted, fontSize: 13)),
+              ]),
+            ),
+            trailing,
+          ]),
         ),
-      );
+      ),
+    );
+  }
 }
 
 class _ManualSheet extends StatefulWidget {
