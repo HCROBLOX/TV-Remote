@@ -1,0 +1,19 @@
+name: tv_remote
+description: Điều khiển TV bằng điện thoại - nhiều hãng, tự dò TV.
+publish_to: 'none'
+version: 2.0.0
+
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  font_awesome_flutter: ^10.8.0
+  web_socket_channel: ^3.0.0
+  shared_preferences: ^2.2.3
+  flutter_secure_storage: ^9.2.2
+  androidtv_direct: ^1.0.0
+
+flutter:
+  uses-material-design: true
