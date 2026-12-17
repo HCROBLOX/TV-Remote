@@ -9,6 +9,7 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 import 'models.dart';
 import 'net.dart';
 import 'store.dart';
+import 'wol.dart';
 
 /// Ném ra khi TV cần ghép nối (nhập PIN/mã hiển thị trên TV).
 class PairingRequired implements Exception {
@@ -43,6 +44,60 @@ abstract class TvController {
 
   Future<void> startPairing() async {}
   Future<void> finishPairing(String code) async {}
+
+  // ── Tự kết nối lại ──
+  Future<void>? _reconnecting;
+
+  /// Kết nối lại, các lời gọi đồng thời dùng chung một lần kết nối.
+  Future<void> reconnect() => _reconnecting ??= connect().whenComplete(() => _reconnecting = null);
+
+  /// Chạy [f]; nếu lỗi thì kết nối lại một lần rồi thử lại.
+  Future<T> withRetry<T>(Future<T> Function() f) async {
+    try {
+      return await f();
+    } on PairingRequired {
+      rethrow;
+    } catch (_) {
+      await reconnect();
+      return f();
+    }
+  }
+
+  Future<void> sendSafe(RemoteKey key) => withRetry(() => send(key));
+
+  // ── Bật TV từ xa ──
+  Future<bool> wake() async {
+    final macs = [device.extra['mac'], device.extra['mac2']]
+        .whereType<String>()
+        .where((m) => m.isNotEmpty)
+        .toList();
+    if (macs.isEmpty) return false;
+    for (final m in macs) {
+      await Wol.send(m, ip: device.ip);
+    }
+    return true;
+  }
+
+  /// Thử đoán MAC của TV từ bảng ARP nếu chưa có.
+  Future<void> captureMac() async {
+    if ((device.extra['mac'] ?? '').isNotEmpty) return;
+    final m = await Arp.lookup(device.ip);
+    if (m != null) {
+      device.extra['mac'] = m;
+      await persist();
+    }
+  }
+
+  // ── Gõ chữ lên TV ──
+  bool get supportsText => false;
+  bool get supportsBackspace => false;
+  Future<void> sendText(String text) async => throw 'Hãng TV này chưa hỗ trợ gõ chữ từ điện thoại.';
+  Future<void> sendBackspace() async {}
+  Future<void> sendEnter() => send(RemoteKey.ok);
+
+  // ── Mở nhanh ứng dụng ──
+  Set<String> get supportedApps => const {};
+  Future<void> launchApp(String appId) async => throw 'Hãng TV này chưa hỗ trợ mở ứng dụng nhanh.';
 
   static TvController create(TvDevice d, Future<void> Function() persist) => switch (d.brand) {
         TvBrand.androidTv => AndroidTvController(d, persist),
@@ -79,6 +134,50 @@ class RokuController extends TvController {
   @override
   Future<void> send(RemoteKey key) =>
       httpRequest('POST', 'http://${device.ip}:8060/keypress/${_map[key]}');
+
+  @override
+  Future<bool> wake() async {
+    try {
+      await httpRequest('POST', 'http://${device.ip}:8060/keypress/PowerOn');
+      return true;
+    } catch (_) {
+      return super.wake();
+    }
+  }
+
+  @override
+  bool get supportsText => true;
+  @override
+  bool get supportsBackspace => true;
+
+  @override
+  Future<void> sendText(String text) async {
+    for (final r in text.runes) {
+      final ch = Uri.encodeComponent(String.fromCharCode(r));
+      await httpRequest('POST', 'http://${device.ip}:8060/keypress/Lit_$ch');
+    }
+  }
+
+  @override
+  Future<void> sendBackspace() => httpRequest('POST', 'http://${device.ip}:8060/keypress/Backspace');
+
+  @override
+  Future<void> sendEnter() => httpRequest('POST', 'http://${device.ip}:8060/keypress/Enter');
+
+  static const _apps = {
+    'netflix': '12',
+    'youtube': '837',
+    'prime': '13',
+    'disney': '291097',
+    'spotify': '22297',
+  };
+
+  @override
+  Set<String> get supportedApps => _apps.keys.toSet();
+
+  @override
+  Future<void> launchApp(String appId) =>
+      httpRequest('POST', 'http://${device.ip}:8060/launch/${_apps[appId]}');
 }
 
 // ───────────────────────── Samsung Tizen (WebSocket) ─────────────────────────
@@ -110,7 +209,11 @@ class SamsungController extends TvController {
     final url = 'wss://${device.ip}:8002/api/v2/channels/samsung.remote.control?name=$name'
         '${token != null ? '&token=$token' : ''}';
     final ready = Completer<void>();
-    final ch = IOWebSocketChannel.connect(url, customClient: _insecureClient());
+    final ch = IOWebSocketChannel.connect(
+      url,
+      customClient: _insecureClient(),
+      pingInterval: const Duration(seconds: 10),
+    );
     _ch = ch;
     ch.stream.listen((m) {
       final j = jsonDecode(m as String) as Map<String, dynamic>;
@@ -129,10 +232,23 @@ class SamsungController extends TvController {
       if (!ready.isCompleted) ready.completeError(e);
     }, onDone: () {
       if (!ready.isCompleted) ready.completeError('Kết nối bị đóng');
-      _ch = null;
+      if (identical(_ch, ch)) _ch = null;
     });
     // Lần đầu TV hiện hộp thoại "Cho phép" nên chờ khá lâu.
     await ready.future.timeout(const Duration(seconds: 30));
+    unawaited(_fetchMac());
+  }
+
+  Future<void> _fetchMac() async {
+    if ((device.extra['mac'] ?? '').isNotEmpty) return;
+    try {
+      final x = await httpRequest('GET', 'http://${device.ip}:8001/api/v2/', timeout: const Duration(seconds: 3));
+      final mac = ((jsonDecode(x) as Map)['device'] as Map?)?['wifiMac']?.toString();
+      if (mac != null && Wol.normalize(mac) != null) {
+        device.extra['mac'] = Wol.format(mac);
+        await persist();
+      }
+    } catch (_) {}
   }
 
   @override
@@ -150,6 +266,46 @@ class SamsungController extends TvController {
     await _ch?.sink.close();
     _ch = null;
   }
+
+  void _emit(Map<String, dynamic> msg) {
+    final ch = _ch;
+    if (ch == null) throw 'Mất kết nối, hãy bấm nút kết nối lại.';
+    ch.sink.add(jsonEncode(msg));
+  }
+
+  @override
+  bool get supportsText => true;
+
+  @override
+  Future<void> sendText(String text) async => _emit({
+        'method': 'ms.remote.control',
+        'params': {
+          'Cmd': base64Encode(utf8.encode(text)),
+          'DataOfCmd': 'base64',
+          'TypeOfRemote': 'SendInputString',
+        },
+      });
+
+  static const _apps = {
+    'netflix': '11101200001',
+    'youtube': '111299001912',
+    'prime': '3201910019365',
+    'disney': '3201901017640',
+    'spotify': '3201606009684',
+  };
+
+  @override
+  Set<String> get supportedApps => _apps.keys.toSet();
+
+  @override
+  Future<void> launchApp(String appId) async => _emit({
+        'method': 'ms.channel.emit',
+        'params': {
+          'event': 'ed.apps.launch',
+          'to': 'host',
+          'data': {'action_type': 'DEEP_LINK', 'appId': _apps[appId]},
+        },
+      });
 }
 
 // ───────────────────────── LG webOS (SSAP + pointer socket) ─────────────────────────
@@ -178,6 +334,26 @@ class LgController extends TvController {
   @override
   Map<RemoteKey, String> get keyMap => _map;
 
+  /// LG đời mới dùng wss cổng 3001, đời cũ dùng ws cổng 3000.
+  Future<WebSocketChannel> _openSocket(HttpClient client) async {
+    for (final url in ['wss://${device.ip}:3001', 'ws://${device.ip}:3000']) {
+      final ch = IOWebSocketChannel.connect(
+        url,
+        customClient: client,
+        pingInterval: const Duration(seconds: 10),
+      );
+      try {
+        await ch.ready.timeout(const Duration(seconds: 4));
+        return ch;
+      } catch (_) {
+        try {
+          await ch.sink.close();
+        } catch (_) {}
+      }
+    }
+    throw const SocketException('Không kết nối được tới LG webOS');
+  }
+
   void _request(String uri, [Map<String, dynamic>? payload]) => _ctl?.sink.add(jsonEncode({
         'id': 'r${DateTime.now().microsecondsSinceEpoch}',
         'type': 'request',
@@ -189,15 +365,27 @@ class LgController extends TvController {
   Future<void> connect() async {
     await dispose();
     final client = _insecureClient();
-    final ctl = IOWebSocketChannel.connect('wss://${device.ip}:3001', customClient: client);
+    final ctl = await _openSocket(client);
     _ctl = ctl;
-    await ctl.ready.timeout(const Duration(seconds: 6));
     final done = Completer<void>();
 
     ctl.stream.listen((raw) async {
       final j = jsonDecode(raw as String) as Map<String, dynamic>;
       final payload = (j['payload'] as Map?) ?? {};
-      if (j['type'] == 'registered') {
+      if (j['id'] == 'netinfo') {
+        final wifi = (payload['wifiInfo'] as Map?)?['macAddress']?.toString();
+        final wired = (payload['wiredInfo'] as Map?)?['macAddress']?.toString();
+        final macs = [wifi, wired]
+            .whereType<String>()
+            .where((m) => Wol.normalize(m) != null)
+            .map(Wol.format)
+            .toList();
+        if (macs.isNotEmpty && device.extra['mac'] != macs.first) {
+          device.extra['mac'] = macs.first;
+          if (macs.length > 1) device.extra['mac2'] = macs[1];
+          persist();
+        }
+      } else if (j['type'] == 'registered') {
         final key = payload['client-key']?.toString();
         if (key != null && key != device.extra['client-key']) {
           device.extra['client-key'] = key;
@@ -208,9 +396,18 @@ class LgController extends TvController {
           'type': 'request',
           'uri': 'ssap://com.webos.service.networkinput/getPointerInputSocket',
         }));
+        ctl.sink.add(jsonEncode({
+          'id': 'netinfo',
+          'type': 'request',
+          'uri': 'ssap://com.webos.service.connectionmanager/getinfo',
+        }));
       } else if (j['id'] == 'sock' && payload['socketPath'] != null) {
         try {
-          final ptr = IOWebSocketChannel.connect(payload['socketPath'].toString(), customClient: client);
+          final ptr = IOWebSocketChannel.connect(
+            payload['socketPath'].toString(),
+            customClient: client,
+            pingInterval: const Duration(seconds: 10),
+          );
           await ptr.ready.timeout(const Duration(seconds: 6));
           _ptr = ptr;
           if (!done.isCompleted) done.complete();
@@ -224,7 +421,7 @@ class LgController extends TvController {
       if (!done.isCompleted) done.completeError(e);
     }, onDone: () {
       if (!done.isCompleted) done.completeError('Kết nối bị đóng');
-      _ctl = null;
+      if (identical(_ctl, ctl)) _ctl = null;
     });
 
     ctl.sink.add(jsonEncode({
@@ -275,6 +472,50 @@ class LgController extends TvController {
     await _ctl?.sink.close();
     _ptr = _ctl = null;
   }
+
+  void _needCtl() {
+    if (_ctl == null) throw 'Mất kết nối, hãy bấm nút kết nối lại.';
+  }
+
+  @override
+  bool get supportsText => true;
+  @override
+  bool get supportsBackspace => true;
+
+  @override
+  Future<void> sendText(String text) async {
+    _needCtl();
+    _request('ssap://com.webos.service.ime/insertText', {'text': text, 'replace': 0});
+  }
+
+  @override
+  Future<void> sendBackspace() async {
+    _needCtl();
+    _request('ssap://com.webos.service.ime/deleteCharacters', {'count': 1});
+  }
+
+  @override
+  Future<void> sendEnter() async {
+    _needCtl();
+    _request('ssap://com.webos.service.ime/sendEnterKey');
+  }
+
+  static const _apps = {
+    'netflix': 'netflix',
+    'youtube': 'youtube.leanback.v4',
+    'prime': 'amazon',
+    'disney': 'com.disney.disneyplus-prod',
+    'spotify': 'spotify-beehive',
+  };
+
+  @override
+  Set<String> get supportedApps => _apps.keys.toSet();
+
+  @override
+  Future<void> launchApp(String appId) async {
+    _needCtl();
+    _request('ssap://system.launcher/launch', {'id': _apps[appId]});
+  }
 }
 
 // ───────────────────────── Sony Bravia (IRCC qua HTTP + PSK) ─────────────────────────
@@ -313,6 +554,48 @@ class SonyController extends TvController {
     await httpRequest('POST', 'http://${device.ip}/sony/system',
         headers: {..._auth, 'Content-Type': 'application/json'},
         body: jsonEncode({'method': 'getPowerStatus', 'id': 1, 'params': [], 'version': '1.0'}));
+  }
+
+  Future<String> _rest(String service, String method, List<Object> params) => httpRequest(
+        'POST',
+        'http://${device.ip}/sony/$service',
+        headers: {..._auth, 'Content-Type': 'application/json'},
+        body: jsonEncode({'method': method, 'id': 1, 'params': params, 'version': '1.0'}),
+      );
+
+  @override
+  Future<bool> wake() async {
+    try {
+      await _rest('system', 'setPowerStatus', [
+        {'status': true}
+      ]);
+      return true;
+    } catch (_) {
+      return super.wake();
+    }
+  }
+
+  static const _appKeywords = {
+    'netflix': 'netflix',
+    'youtube': 'youtube',
+    'prime': 'prime',
+    'disney': 'disney',
+    'spotify': 'spotify',
+  };
+
+  @override
+  Set<String> get supportedApps => _appKeywords.keys.toSet();
+
+  @override
+  Future<void> launchApp(String appId) async {
+    final r = jsonDecode(await _rest('appControl', 'getApplicationList', [])) as Map<String, dynamic>;
+    final list = ((r['result'] as List).first as List).cast<Map>();
+    final kw = _appKeywords[appId]!;
+    final app = list.where((a) => (a['title']?.toString().toLowerCase() ?? '').contains(kw)).firstOrNull;
+    if (app == null) throw 'TV chưa cài ứng dụng này.';
+    await _rest('appControl', 'setActiveApp', [
+      {'uri': app['uri']}
+    ]);
   }
 
   @override
@@ -519,7 +802,12 @@ class AndroidTvController extends TvController {
     final fp = device.extra['fp'];
     if (fp == null) throw PairingRequired();
     try {
-      _r = await TvRemote.connect(device.ip, identity: await Store.i.identity(), fingerprint: fp);
+      _r = await TvRemote.connect(
+        device.ip,
+        identity: await Store.i.identity(),
+        fingerprint: fp,
+        features: {...TvFeature.defaults, TvFeature.ime},
+      );
     } on TvNotPairedException {
       device.extra.remove('fp');
       await persist();
@@ -552,5 +840,33 @@ class AndroidTvController extends TvController {
   Future<void> dispose() async {
     await _r?.close();
     _r = null;
+  }
+
+  @override
+  bool get supportsText => true;
+
+  @override
+  Future<void> sendText(String text) async {
+    final f = _r?.textField;
+    if (f == null) throw 'TV chưa mở ô nhập chữ. Hãy chọn ô tìm kiếm trên TV rồi gõ lại.';
+    await f.setText(text);
+  }
+
+  static const _links = {
+    'netflix': 'https://www.netflix.com',
+    'youtube': 'https://www.youtube.com',
+    'prime': 'https://www.primevideo.com',
+    'disney': 'https://www.disneyplus.com',
+    'spotify': 'https://open.spotify.com',
+  };
+
+  @override
+  Set<String> get supportedApps => _links.keys.toSet();
+
+  @override
+  Future<void> launchApp(String appId) async {
+    final r = _r;
+    if (r == null) throw 'Mất kết nối, hãy bấm nút kết nối lại.';
+    await r.openLink(_links[appId]!);
   }
 }

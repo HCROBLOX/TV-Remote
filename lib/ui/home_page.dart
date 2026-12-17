@@ -5,7 +5,9 @@ import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
 import '../core/discovery.dart';
 import '../core/models.dart';
+import '../core/season.dart';
 import '../core/store.dart';
+import 'festive.dart';
 import 'remote_page.dart';
 import 'settings_page.dart';
 import 'theme.dart';
@@ -79,6 +81,12 @@ class _HomePageState extends State<HomePage> {
           const SizedBox(width: 10),
           const Text('Rain TV Remote', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
         ]),
+        bottom: resolveTheme().festiveOn
+            ? PreferredSize(
+                preferredSize: const Size.fromHeight(kFestiveStripHeight),
+                child: FestiveStrip(kind: resolveTheme().festive),
+              )
+            : null,
         actions: [
           if (_tab == 0)
             IconButton(
@@ -105,6 +113,7 @@ class _HomePageState extends State<HomePage> {
                 return ListView(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
                   children: [
+                    if (resolveTheme().festiveOn) _FestiveBanner(resolveTheme().festive),
                     if (saved.isNotEmpty) ...[
                       const _Section('Thiết bị của bạn'),
                       for (final d in saved)
@@ -159,8 +168,8 @@ class _HomePageState extends State<HomePage> {
         selectedIndex: _tab,
         onDestinationSelected: (index) => setState(() => _tab = index),
         destinations: const [
-          NavigationDestination(icon: Icon(Icons.tv_outlined), label: 'Thiết bị'),
-          NavigationDestination(icon: Icon(Icons.settings_outlined), label: 'Cài đặt'),
+          NavigationDestination(icon: FaIcon(FontAwesomeIcons.tv, size: 18), label: 'Thiết bị'),
+          NavigationDestination(icon: FaIcon(FontAwesomeIcons.gear, size: 18), label: 'Cài đặt'),
         ],
       ),
     );
@@ -299,6 +308,42 @@ class _ManualSheetState extends State<_ManualSheet> {
           ]),
         ),
       ),
+    );
+  }
+}
+
+
+class _FestiveBanner extends StatelessWidget {
+  const _FestiveBanner(this.kind);
+  final Festive kind;
+
+  @override
+  Widget build(BuildContext context) {
+    final tet = kind == Festive.tet;
+    final (title, sub) = tet ? Season.tetGreeting() : Season.greeting();
+    return Container(
+      margin: const EdgeInsets.only(top: 6, bottom: 4),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: tet
+              ? const [Color(0xFFB3202D), Color(0xFFC98A0B)]
+              : const [Color(0xFFB3202D), Color(0xFF176B3A)],
+        ),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(children: [
+        FaIcon(tet ? FontAwesomeIcons.star : FontAwesomeIcons.tree, color: Colors.white, size: 30),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: Colors.white)),
+            const SizedBox(height: 2),
+            Text(sub, style: const TextStyle(color: Colors.white70, fontSize: 13)),
+          ]),
+        ),
+        const FaIcon(FontAwesomeIcons.gift, color: Colors.white70, size: 22),
+      ]),
     );
   }
 }
