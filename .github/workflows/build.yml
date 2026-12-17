@@ -4,12 +4,28 @@ on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+
+      - name: Áp dụng bản cập nhật (nếu có update.zip ở thư mục gốc)
+        shell: bash
+        run: |
+          if [ -f update.zip ]; then
+            unzip -o update.zip -d .
+            rm -f update.zip
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -A
+            git commit -m "Áp dụng bản cập nhật từ update.zip" || true
+            git push origin "HEAD:${GITHUB_REF_NAME}" || echo "Không push được, vẫn tiếp tục build"
+          fi
 
       - uses: actions/setup-java@v4
         with:
@@ -35,6 +51,34 @@ jobs:
           sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 23/; s/minSdkVersion flutter.minSdkVersion/minSdkVersion 23/' android/app/build.gradle*
           grep -n "minSdk" android/app/build.gradle* || true
           grep -n "uses-permission" android/app/src/main/AndroidManifest.xml || true
+
+      - name: Thêm hỗ trợ nút âm lượng vật lý (Android)
+        shell: bash
+        run: |
+          MAIN=$(find android/app/src/main -name 'MainActivity.kt' | head -1)
+          if [ -n "$MAIN" ] && [ -f tool/MainActivity.body.kt ]; then
+            PKG=$(grep -m1 '^package ' "$MAIN" | awk '{print $2}')
+            { echo "package $PKG"; echo; cat tool/MainActivity.body.kt; } > "$MAIN"
+            echo "Đã thay MainActivity ($PKG)"
+          else
+            echo "Bỏ qua: không tìm thấy MainActivity.kt hoặc tool/MainActivity.body.kt"
+          fi
+
+      - name: Dùng khóa ký cố định (nếu có)
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          mkdir -p ~/.android
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
+            echo "Đã dùng khóa ký cố định từ GitHub Secrets"
+          elif [ -f signing/debug.keystore.b64 ]; then
+            base64 -d signing/debug.keystore.b64 > ~/.android/debug.keystore
+            echo "Đã dùng khóa ký cố định từ signing/debug.keystore.b64"
+          else
+            echo "Không có khóa cố định: mỗi bản build sẽ có chữ ký khác nhau"
+          fi
 
       - name: Build APK
         shell: bash
